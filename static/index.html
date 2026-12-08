@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sound-alikes: find songs that sound like your favourites</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Figtree:wght@400;500;600&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+
+<body>
+  <div class="page">
+    <header>
+      <h1>Music recommendation system</h1>
+      <p>Search an artist to see their top 10 songs, or pick one to five songs you love. We compare tempo, mood, energy
+        and genre across the whole catalogue and list the closest matches.</p>
+    </header>
+
+    <div class="layout">
+      <section class="picker" aria-labelledby="picks-h">
+        <h2 id="picks-h">Your songs</h2>
+
+        <div class="search">
+          <input id="q" type="search" role="combobox" aria-expanded="false" aria-controls="suggest"
+            aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Search a song or artist"
+            aria-label="Search a song or artist">
+          <ul id="suggest" class="suggestions" role="listbox" hidden></ul>
+        </div>
+
+        <ul id="picks" class="picks" aria-live="polite"></ul>
+        <p id="picks-empty" class="picks-empty">No songs yet. Search above and select a song to add it, or select an
+          artist to see their top songs.</p>
+
+        <div class="options">
+          <label>Mood
+            <select id="mood">
+              <option value="">Match my songs</option>
+              <option value="happy">Happy</option>
+              <option value="calm">Calm</option>
+              <option value="sad">Sad</option>
+              <option value="energetic">Energetic</option>
+            </select>
+          </label>
+          <label>Number of recommendations
+            <select id="topn">
+              <option>5</option>
+              <option selected>10</option>
+              <option>15</option>
+              <option>20</option>
+              <option>30</option>
+            </select>
+          </label>
+          <label class="check"><input id="skip-artist" type="checkbox"> Leave out artists I already picked</label>
+        </div>
+
+        <button id="go" class="go" disabled>Find similar songs</button>
+      </section>
+
+      <section class="results" aria-labelledby="results-h" aria-live="polite">
+        <h2 id="results-h">Recommended for you</h2>
+        <div id="results">
+          <p class="status">Your recommendations will appear here.</p>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+
+</html>
