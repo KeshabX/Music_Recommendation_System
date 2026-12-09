@@ -121,15 +121,21 @@ async function showArtist(name) {
 
 /* ---------- picks ---------- */
 function addPick(track) {
-  if (picks.some((p) => p.id === track.id)) { closeSuggest(); return; }
+  if (picks.some((p) => p.id === track.id)) {
+    q.value = track.name;
+    closeSuggest();
+    return;
+  }
   if (picks.length >= MAX_PICKS) {
     renderSuggest(`You can pick up to ${MAX_PICKS} songs. Remove one to add another.`);
     return;
   }
   picks.push(track);
+  q.value = track.name;   // show the chosen song in the search bar
   closeSuggest();
   renderPicks();
   q.focus();
+  q.select();             // typing again replaces it, ready for the next search
 }
 
 function removePick(id) {
@@ -211,7 +217,11 @@ function renderRows(list, mode) {
   });
 }
 
+let recSeq = 0;
+let hasRecommended = false;
+
 async function recommend() {
+  const seq = ++recSeq;
   goBtn.disabled = true;
   goBtn.textContent = "Finding songs...";
   $("results-h").textContent = "Recommended for you";
@@ -228,19 +238,30 @@ async function recommend() {
       }),
     });
     const data = await res.json().catch(() => ({}));
+    if (seq !== recSeq) return;   // a newer request replaced this one
     if (!res.ok) throw new Error(data.error || "Something went wrong. Try again.");
+    hasRecommended = true;
     renderRows(data.results, "similar");
   } catch (err) {
+    if (seq !== recSeq) return;
     const msg = err instanceof TypeError
       ? "Can’t reach the server. Check that app.py is running."
       : err.message;
     resultsEl.innerHTML = `<p class="status error">${esc(msg)}</p>`;
   } finally {
-    goBtn.textContent = "Find similar songs";
-    goBtn.disabled = picks.length === 0;
+    if (seq === recSeq) {
+      goBtn.textContent = "Find similar songs";
+      goBtn.disabled = picks.length === 0;
+    }
   }
 }
 
 goBtn.addEventListener("click", recommend);
+
+// Changing mood / count / artist filter refreshes the results once you've seen some
+["mood", "topn", "skip-artist"].forEach((id) =>
+  $(id).addEventListener("change", () => {
+    if (hasRecommended && picks.length) recommend();
+  }));
 renderPicks();
 })();

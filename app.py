@@ -9,22 +9,22 @@ import time
 
 from flask import Flask, jsonify, request, send_from_directory
 from scipy.sparse import load_npz
-from hybrid import HybridRecommender, load_weights
 
+from hybrid import HybridRecommender, load_weights
 from recommender import Recommender
 
 DATASET_PATH = os.environ.get("DATASET_PATH", "dataset.csv")
 MAX_SEEDS = 5
 MAX_TOP_N = 30
-
-engine = Recommender(DATASET_PATH)
-hybrid = HybridRecommender(engine, load_npz("data/full.npz"), weights=load_weights())
+MOODS = ("happy", "calm", "sad", "energetic")
+MIN_MOOD_WEIGHT = 0.35   # a chosen mood always gets at least this share of the score
 
 app = Flask(__name__, static_folder="static", static_url_path="/static")
 
 print(f"Loading {DATASET_PATH} and training the model...")
 _start = time.time()
 engine = Recommender(DATASET_PATH)
+hybrid = HybridRecommender(engine, load_npz("data/full.npz"), weights=load_weights())
 print(f"Ready: {engine.size:,} unique tracks in {time.time() - _start:.1f}s")
 
 
@@ -76,14 +76,25 @@ def recommend():
         return jsonify({"error": "top_n must be a number."}), 400
     top_n = max(1, min(top_n, MAX_TOP_N))
 
+    mood = body.get("mood") or None
+    if mood not in MOODS:
+        mood = None
+
+    weights = None
+    if mood:
+        a, b, g = hybrid.weights
+        g = max(g, MIN_MOOD_WEIGHT)
+        total = a + b + g
+        weights = (a / total, b / total, g / total)
+
     try:
         results = hybrid.recommend_from_seeds(
             [str(t) for t in track_ids],
             top_n=top_n,
-            mood=body.get("mood") or None,
+            mood=mood,
             exclude_same_artist=bool(body.get("exclude_same_artist", False)),
-    )
-        
+            weights=weights,
+        )
     except ValueError as err:
         return jsonify({"error": str(err)}), 404
 
