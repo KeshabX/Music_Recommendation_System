@@ -189,10 +189,12 @@ function renderRows(list, mode) {
         <p class="artist">${esc(r.artists)}</p>
         <p class="genres">${esc(r.genres.slice(0, 3).join(", "))}</p>
         <div class="actions">
+          <button class="link-btn" data-play="${esc(r.id)}">▶ Play</button>
           <a href="${esc(r.spotify_url)}" target="_blank" rel="noopener">Open in Spotify</a>
           <button class="link-btn" data-add="${esc(r.id)}" ${picked.has(r.id) ? "disabled" : ""}>
             ${picked.has(r.id) ? "Added" : "Add to my songs"}</button>
         </div>
+        <div class="player" data-player="${esc(r.id)}"></div>
       </div>
       <div class="match">
         <span class="lbl">${isArtist ? "Popularity" : "Match"}</span>
@@ -200,6 +202,23 @@ function renderRows(list, mode) {
         ${isArtist ? meter(r.popularity / 100, 0, 1, 1) : meter(r.similarity, min, max)}
       </div>
     </li>`).join("") + `</ul>`;
+
+  resultsEl.querySelectorAll("[data-play]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.play;
+      const box = resultsEl.querySelector(`[data-player="${CSS.escape(id)}"]`);
+      const wasOpen = box.firstChild !== null;
+      // only one player at a time: close all of them first
+      resultsEl.querySelectorAll("[data-player]").forEach((b) => { b.innerHTML = ""; });
+      resultsEl.querySelectorAll("[data-play]").forEach((b) => { b.textContent = "▶ Play"; });
+      if (wasOpen) return;                       // clicking again just closes it
+      box.innerHTML = `<iframe title="Spotify player" loading="lazy"
+        src="https://open.spotify.com/embed/track/${encodeURIComponent(id)}?utm_source=generator"
+        width="100%" height="80" style="border:0;border-radius:12px;margin-top:8px"
+        allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"></iframe>`;
+      btn.textContent = "■ Close";
+    });
+  });
 
   resultsEl.querySelectorAll("[data-add]").forEach((btn) => {
     btn.addEventListener("click", () => {

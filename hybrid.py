@@ -2,14 +2,15 @@
 Hybrid recommender:  score = alpha*CF + beta*Content + gamma*Sent
 
 It wraps your existing Recommender (for the content features and track table)
-and adds an ALS collaborative-filtering model trained on Last.fm plays.
+and adds a Neural Collaborative Filtering model (see ncf.py) trained on user-song data.
 """
 import json
 import os
 
 import numpy as np
-from implicit.als import AlternatingLeastSquares
 from sklearn.preprocessing import normalize
+
+from ncf import NCF
 
 # (target valence, target energy) for each mood the user can pick
 MOODS = {
@@ -43,7 +44,12 @@ def combine(cf, content, sent, has_cf, weights):
     """
     a, b, g = weights
     rest = b * content + g * sent
-    cold = rest / max(b + g, 1e-9)
+    if b + g < 0.05:
+        # weights are (almost) CF-only, so there is nothing to score unseen tracks with.
+        # Fall back to content + mood, otherwise every such track scores exactly 0.
+        cold = 0.7 * content + 0.3 * sent
+    else:
+        cold = rest / (b + g)
     if cf is None:
         return cold
     return np.where(has_cf, a * cf + rest, cold)
@@ -51,7 +57,7 @@ def combine(cf, content, sent, has_cf, weights):
 
 class HybridRecommender:
     def __init__(self, engine, interactions, weights=DEFAULT_WEIGHTS,
-                 pool=None, factors=64, iterations=20):
+                 pool=None, factors=32, epochs=15):
         self.engine = engine
         self.X = interactions.tocsr()                       # users x tracks (plays)
         self.weights = weights
@@ -59,17 +65,13 @@ class HybridRecommender:
         self.valence = engine.df["valence"].to_numpy(float)
         self.energy = engine.df["energy"].to_numpy(float)
 
-        # confidence grows with plays, but log-scaled so heavy repeats don't dominate
-        conf = self.X.astype(np.float32).copy()
-        conf.data = 1.0 + 20.0 * np.log1p(conf.data)
-        self.als = AlternatingLeastSquares(
-            factors=factors, regularization=0.1, iterations=iterations,
-            use_gpu=False, random_state=42,
-        )
-        self.als.fit(conf, show_progress=False)
-
         self.has_data = np.asarray((self.X > 0).sum(axis=0)).ravel() > 0
-        self.item_f = normalize(np.asarray(self.als.item_factors))
+
+        # collaborative filtering: neural CF (NeuMF) trained on the user-track matrix
+        self.ncf = NCF(factors=factors, epochs=epochs).fit(self.X)
+        item_vecs = self.ncf.item_embeddings()
+
+        self.item_f = normalize(item_vecs)
         self.item_f[~self.has_data] = 0                      # untouched items: no signal
         # candidate tracks: everything by default, or a fixed set (used in evaluation)
         self.pool = np.arange(engine.size) if pool is None else np.asarray(pool)
@@ -96,13 +98,17 @@ class HybridRecommender:
         return (cf, minmax(self._content(idx, w)[pool]),
                 minmax(self._sent(idx, w, mood)[pool]), self.has_data[pool])
 
+    def _user_cf(self, u):
+        """NCF score for every track for known user u."""
+        return self.ncf.score_user(u, self.has_data)
+
     # ------------------------------------------------------------- for users
     def user_components(self, u, mood=None):
         """Normalised (cf, content, sent, has_cf) for a known Last.fm user, plus their tracks."""
         s, e = self.X.indptr[u], self.X.indptr[u + 1]
         idx = self.X.indices[s:e]
         w = 1.0 + np.log1p(self.X.data[s:e])
-        cf_vec = np.asarray(self.als.user_factors[u]) @ np.asarray(self.als.item_factors).T
+        cf_vec = self._user_cf(u)
         cf_vec[~self.has_data] = cf_vec[self.has_data].min()
         return self._components(idx, w, cf_vec, mood), idx
 

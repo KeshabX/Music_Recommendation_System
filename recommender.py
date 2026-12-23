@@ -1,10 +1,5 @@
-"""
-Recommendation engine.
+#Recommendation engine
 
-This is the logic from your notebook (same preprocessing, same feature
-weights, same cosine KNN), wrapped in a class so the web server can load it
-once at startup and reuse it for every request.
-"""
 import numpy as np
 import pandas as pd
 from scipy.sparse import csr_matrix, hstack
@@ -83,7 +78,6 @@ class Recommender:
             .reset_index()
         )
 
-    # ------------------------------------------------------------------ utils
     def _row_to_dict(self, i: int, similarity: float | None = None) -> dict:
         row = self.df.iloc[i]
         out = {
@@ -104,7 +98,6 @@ class Recommender:
 
     # ----------------------------------------------------------------- search
     def search(self, query: str, limit: int = 8) -> list[dict]:
-        """Find tracks whose title or artist contains every word in the query."""
         query = query.strip().casefold()
         if len(query) < 2:
             return []
@@ -117,19 +110,16 @@ class Recommender:
         if hits.empty:
             return []
 
-        # exact title first, then titles that start with the query, then the rest
         hits["_rank"] = 2
         hits.loc[hits["_name"].str.startswith(query), "_rank"] = 1
         hits.loc[hits["_name"] == query, "_rank"] = 0
         hits = hits.sort_values(["_rank", "popularity"], ascending=[True, False])
 
-        # the same song often appears on several albums: keep the most popular
         hits = hits.drop_duplicates("_key").head(limit)
         return [self._row_to_dict(i) for i in hits.index]
 
     # ----------------------------------------------------------------- artists
     def search_artists(self, query: str, limit: int = 3) -> list[dict]:
-        """Find artists whose name contains every word in the query."""
         query = query.strip().casefold()
         if len(query) < 2:
             return []
@@ -150,7 +140,6 @@ class Recommender:
         return [{"name": r["name"], "tracks": int(r["tracks"])} for _, r in hits.iterrows()]
 
     def artist_top_tracks(self, name: str, limit: int = 10) -> dict | None:
-        """Most popular songs by (or featuring) an artist, without repeat versions."""
         indices = self.artist_tracks.get(name.strip().casefold())
         if not indices:
             return None
@@ -166,21 +155,18 @@ class Recommender:
             "results": [self._row_to_dict(i) for i in songs.index],
         }
 
-    # -------------------------------------------------------------- recommend
     def recommend(
         self,
         track_ids: list[str],
         top_n: int = 10,
         exclude_same_artist: bool = False,
     ) -> list[dict]:
-        """Recommend songs closest to the average of the given tracks."""
         indices = [self.id_to_index[t] for t in track_ids if t in self.id_to_index]
         if not indices:
             raise ValueError("None of the selected tracks were found in the dataset.")
 
         profile = csr_matrix(np.asarray(self.features[indices].mean(axis=0)).reshape(1, -1))
 
-        # Ask for plenty of neighbours: some get dropped as duplicates or same-artist
         k = min(max(top_n * 10, 100) + len(indices), self.size)
         distances, neighbours = self.knn.kneighbors(profile, n_neighbors=k)
 
